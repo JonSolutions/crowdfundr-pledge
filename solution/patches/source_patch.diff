@@ -1,0 +1,93 @@
+diff --git a/backend/server.js b/backend/server.js
+index c345d66..1804b2b 100644
+--- a/backend/server.js
++++ b/backend/server.js
+@@ -24,8 +24,10 @@ function findCampaign(id) {
+ function enrichCampaign(camp) {
+   const activePledges = camp.pledges.filter((p) => !p.canceled);
+   const totalRaised = activePledges.reduce((sum, p) => sum + p.amount, 0);
+-  const backersCount = camp.pledges.length;
+-  const status = totalRaised > camp.goal ? 'Successful' : 'Active';
++  const backersCount = activePledges.length;
++  // A campaign that raises exactly its goal has met it -- not just
++  // amounts that exceed the goal.
++  const status = totalRaised >= camp.goal ? 'Successful' : 'Active';
+   return { ...camp, totalRaised, backersCount, status };
+ }
+ 
+@@ -49,7 +51,7 @@ app.post('/api/campaigns', (req, res) => {
+ });
+ 
+ app.put('/api/campaigns/:id/goal', (req, res) => {
+-  const id = req.params.id;
++  const id = Number(req.params.id);
+   const camp = findCampaign(id);
+   if (!camp) {
+     return res.status(404).json({ error: `no campaign with id ${id}` });
+@@ -72,7 +74,11 @@ app.post('/api/campaigns/:id/pledge', (req, res) => {
+   if (!Number.isFinite(amount) || amount <= 0) {
+     return res.status(400).json({ error: 'a positive pledge amount is required' });
+   }
+-  const amountCents = Math.floor(amount * 100);
++  // Round to the nearest cent rather than truncating -- amount * 100 can
++  // land just under the intended integer due to floating-point
++  // representation (e.g. 19.99 * 100 === 1998.9999999999998), and
++  // flooring that silently drops a cent.
++  const amountCents = Math.round(amount * 100);
+   const pledge = { id: nextPledgeId++, amount: amountCents / 100, canceled: false };
+   camp.pledges.push(pledge);
+   res.status(201).json(enrichCampaign(camp));
+diff --git a/frontend/src/App.css b/frontend/src/App.css
+index 2d9b1c6..37460b5 100644
+--- a/frontend/src/App.css
++++ b/frontend/src/App.css
+@@ -28,7 +28,7 @@
+ }
+ 
+ .title {
+-  margin: 0 0 10px 0;
++  margin: 0 100px 10px 0;
+   font-size: 24px;
+ }
+ 
+diff --git a/frontend/src/App.js b/frontend/src/App.js
+index 78e618a..2c7ac16 100644
+--- a/frontend/src/App.js
++++ b/frontend/src/App.js
+@@ -1,15 +1,22 @@
+-import React, { useCallback, useEffect, useState } from 'react';
++import React, { useCallback, useEffect, useRef, useState } from 'react';
+ import * as api from './api';
+ import './App.css';
+ 
+ function CampaignCard({ campaign, onUpdateGoal, onPledge, onCancelPledge }) {
+   const [isEditing, setIsEditing] = useState(false);
++  const isPledgingRef = useRef(false);
+ 
+   async function handlePledgeSubmit(e) {
+     e.preventDefault();
+-    const amount = Number(e.target.elements.amount.value);
+-    await onPledge(campaign.id, amount);
+-    e.target.reset();
++    if (isPledgingRef.current) return;
++    isPledgingRef.current = true;
++    try {
++      const amount = Number(e.target.elements.amount.value);
++      await onPledge(campaign.id, amount);
++      e.target.reset();
++    } finally {
++      isPledgingRef.current = false;
++    }
+   }
+ 
+   const pct = Math.min(100, Math.floor((campaign.totalRaised / campaign.goal) * 100));
+@@ -133,6 +140,9 @@ export default function App() {
+     setError('');
+     try {
+       await api.cancelPledge(campId, pledgeId);
++      // Canceling a pledge changes the raised total, backer count, and
++      // progress bar, so the whole campaign list is refreshed after it.
++      await fetchCampaigns();
+     } catch (err) {
+       setError(err.message);
+     }

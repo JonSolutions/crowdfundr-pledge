@@ -1,0 +1,41 @@
+schema_version = "1.1"
+
+[task]
+name = "crowdfundr/pledge-logic-defects"
+description = "CrowdFundr is a crowdfunding platform whose pledge math and validation don't actually hold up. A campaign that raises exactly its funding goal stays marked Active instead of flipping to Successful, because the comparison used should treat an exact match as meeting the goal, not just amounts that exceed it. Pledging a price like $19.99 drops a cent because the cent conversion uses Math.floor instead of proper rounding, and floating-point representation can land just under the intended integer. A canceled pledge keeps counting toward the campaign's backer total even though it no longer appears in the pledge list, and canceling a pledge through the UI doesn't refresh the raised total or progress bar until the page is manually reloaded, even though the cancellation itself succeeds on the backend. Editing a campaign's goal silently does nothing because the update route compares a string ID against a numeric one, rapidly double-clicking \"Pledge Now\" logs the same pledge twice, and the \"Edit Goal\" button visually overlaps a long campaign title instead of staying clear of it."
+authors = [{ name = "Jordan Ellis" }]
+keywords = ["react", "express", "crowdfunding", "full-stack", "boundary-condition", "floating-point", "layout", "race-condition"]
+
+[metadata]
+category = "bug-fix"
+task_family = "full-stack-defect-bundle"
+source_repo = "crowdfundr"
+base_commit = "5fe776ce9e88bc742ec2e15706772b453b36ea5e"
+fail_to_pass_count = 7
+pass_to_pass_count = 2
+skipped_meta_files = []
+
+[verifier]
+timeout_sec = 600.0
+user = "root"
+
+[verifier.env]
+
+[agent]
+timeout_sec = 1800.0
+user = "root"
+
+[solution]
+
+[solution.env]
+
+[environment]
+build_timeout_sec = 1200.0
+cpus = 2
+memory_mb = 4096
+storage_mb = 10240
+gpus = 0
+gpu_types = []
+allow_internet = true
+
+[environment.env]
